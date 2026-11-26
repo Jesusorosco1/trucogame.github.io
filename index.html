@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#1e1b4b" />
+  <title>Truco Game - ¡Tu Portal de Juegos Arcade!</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    /* Configuración base y optimización táctil Android / iOS */
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      font-family: 'Fredoka', 'Inter', sans-serif;
+      background: radial-gradient(circle at top center, #3b0764 0%, #1e1b4b 48%, #0f172a 100%);
+      color: #ffffff;
+      overflow-x: hidden;
+      touch-action: manipulation;
+    }
+
+    /* Fondo animado estilo patrón arcade */
+    .friv-bg-pattern {
+      background-image: 
+        radial-gradient(rgba(250, 204, 21, 0.12) 2px, transparent 2px),
+        radial-gradient(rgba(56, 189, 248, 0.1) 2px, transparent 2px);
+      background-size: 36px 36px;
+      background-position: 0 0, 18px 18px;
+    }
+
+    /* Cuadrícula densa estilo Friv */
+    .friv-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: minmax(105px, 1fr);
+      grid-auto-flow: dense;
+      gap: 10px;
+    }
+
+    @media (min-width: 480px) {
+      .friv-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-auto-rows: minmax(115px, 1fr);
+        gap: 12px;
+      }
+    }
+
+    @media (min-width: 768px) {
+      .friv-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-auto-rows: minmax(125px, 1fr);
+        gap: 14px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .friv-grid {
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+        grid-auto-rows: minmax(128px, 1fr);
+        gap: 14px;
+      }
+    }
+
+    /* Tarjetas de juego estilo Friv con borde brillante */
+    .game-tile {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 0 0 2.5px rgba(255, 255, 255, 0.22);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .game-tile:hover {
+      transform: translateY(-4px) scale(1.03);
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45), 0 0 0 3px #facc15;
+      z-index: 10;
+    }
+
+    .game-tile:active {
+      transform: scale(0.95);
+    }
+
+    .tile-2x2 {
+      grid-column: span 2;
+      grid-row: span 2;
+    }
+
+    /* Brillo superior estilo caramelo/arcade */
+    .tile-gloss {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 42%;
+      background: linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 100%);
+      pointer-events: none;
+    }
+
+    /* Ocultar scrollbar horizontal en barra de filtros */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Logo animado */
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0px) rotate(-1deg); }
+      50% { transform: translateY(-3px) rotate(1deg); }
+    }
+    .logo-float {
+      animation: floatLogo 3s ease-in-out infinite;
+    }
+
+    /* Botones arcade 3D */
+    .btn-arcade {
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-arcade:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    /* Resaltado de miniatura aleatoria ("Sorpresa") */
+    @keyframes pulseHighlight {
+      0%, 100% { transform: scale(1.06); box-shadow: 0 0 0 4px #facc15, 0 0 28px #facc15; }
+      50% { transform: scale(1.1); box-shadow: 0 0 0 6px #ffffff, 0 0 36px #facc15; }
+    }
+    .tile-highlighted {
+      animation: pulseHighlight 0.8s ease-in-out 3;
+      z-index: 20;
+    }
+
+    /* Modal inmersivo */
+    .game-modal-open {
+      overflow: hidden;
+      position: fixed;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="friv-bg-pattern min-h-screen flex flex-col">
+
+  <!-- CABECERA ESTILO FRIV -->
+  <header class="sticky top-0 z-30 bg-indigo-950/90 backdrop-blur-md border-b-4 border-yellow-400 shadow-xl" style="padding-top: var(--safe-top);">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col md:flex-row items-center justify-between gap-2.5">
+      
+      <!-- Logo & Contador -->
+      <div class="w-full md:w-auto flex items-center justify-between">
+        <a href="#" onclick="resetFilters(); return false;" class="flex items-center gap-2.5 logo-float">
+          <!-- Icono As de Espadas / Mando Arcade SVG -->
+          <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-yellow-300 via-amber-500 to-orange-600 p-0.5 shadow-lg flex items-center justify-center border-2 border-white">
+            <svg viewBox="0 0 64 64" class="w-9 h-9 drop-shadow">
+              <rect x="10" y="6" width="44" height="52" rx="8" fill="#ffffff" stroke="#1e1b4b" stroke-width="3"/>
+              <path d="M32 17 C24 27 18 32 18 38 C18 43 22 46 26 46 C28.5 46 30.5 44.5 32 42.5 C33.5 44.5 35.5 46 38 46 C42 46 46 43 46 38 C46 32 40 27 32 17 Z" fill="#1e1b4b"/>
+              <path d="M29 43 L35 43 L37 50 L27 50 Z" fill="#1e1b4b"/>
+              <circle cx="17" cy="14" r="2.5" fill="#ef4444"/>
+              <circle cx="47" cy="50" r="2.5" fill="#ef4444"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-b from-yellow-200 via-yellow-400 to-orange-500 bg-clip-text text-transparent drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">
+                TRUCO GAME
+              </span>
+              <span class="bg-pink-600 text-white text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full border border-pink-300 uppercase tracking-wider shadow">
+                FRIV HD
+              </span>
+            </div>
+            <p class="text-[11px] sm:text-xs text-indigo-200 font-medium -mt-0.5">¡Juega gratis al instante sin descargas!</p>
+          </div>
+        </a>
+
+        <!-- Botón Juego Aleatorio (Móvil) -->
+        <button onclick="highlightRandomTile()" class="md:hidden btn-arcade bg-gradient-to-r from-emerald-400 to-teal-600 text-indigo-950 font-extrabold text-xs px-3 py-2 rounded-xl border-2 border-white flex items-center gap-1">
+          <span>🎲</span>
+          <span>Sorpresa</span>
+        </button>
+      </div>
+
+      <!-- Buscador y Acción Rápida -->
+      <div class="w-full md:w-auto flex items-center gap-2">
+        <div class="relative flex-1 md:w-72">
+          <input 
+            type="text" 
+            id="searchInput" 
+            placeholder="Buscar miniatura (ej. Truco, Carrera, Fútbol)..." 
+            oninput="handleSearch(this.value)"
+            class="w-full bg-indigo-900/90 text-white placeholder-indigo-300 text-sm rounded-xl pl-9 pr-8 py-2 border-2 border-indigo-500/60 focus:border-yellow-400 focus:outline-none transition"
+          />
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-300 text-sm">🔍</span>
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-indigo-300 hover:text-white text-xs font-bold bg-indigo-800 rounded-full w-5 h-5 flex items-center justify-center">✕</button>
+        </div>
+
+        <button onclick="highlightRandomTile()" class="hidden md:flex btn-arcade bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-indigo-950 font-extrabold text-sm px-4 py-2 rounded-xl border-2 border-white items-center gap-1.5 whitespace-nowrap">
+          <span>🎲</span>
+          <span>¡Sorpresa!</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Categorías Táctil -->
+    <div class="bg-indigo-900/60 border-t border-indigo-700/50">
+      <div id="categoryBar" class="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <!-- Se genera dinámicamente con JS -->
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL: CUADRÍCULA DE MINIATURAS -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-2.5 sm:px-6 py-4 sm:py-6">
+    
+    <!-- Banner superior informativo compacto -->
+    <div class="mb-4 bg-gradient-to-r from-fuchsia-600/40 via-purple-600/40 to-indigo-600/40 border border-fuchsia-400/40 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 backdrop-blur-sm">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">🕹️</span>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-yellow-300 leading-tight">Catálogo de Miniaturas Listo para Vincular</h1>
+          <p class="text-xs text-indigo-100">Toca cualquier miniatura para ver su ficha y espacio preparado para tu juego o iframe.</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 text-xs font-bold bg-indigo-950/70 px-3 py-1.5 rounded-xl border border-indigo-500/40">
+        <span class="w-2.5 h-2.5 rounded-full bg-yellow-400 animate-pulse"></span>
+        <span id="gamesCountBadge">24 Espacios Listos</span>
+      </div>
+    </div>
+
+    <!-- Cuadrícula estilo Friv -->
+    <div id="gamesGrid" class="friv-grid">
+      <!-- Las 24 miniaturas se renderizan aquí -->
+    </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 text-xs font-bold bg-indigo-950/70 px-3 py-1.5 rounded-xl border border-indigo-500/40">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="gamesCountBadge">18 Juegos Online</span>
+      </div>
+    </div>
+
+    <!-- Cuadrícula estilo Friv -->
+    <div id="gamesGrid" class="friv-grid">
+      <!-- Las 18 miniaturas se renderizan aquí -->
+    </div>
+
+    <!-- Estado vacío si no hay resultados de búsqueda -->
+    <div id="emptyState" class="hidden text-center py-16 bg-indigo-950/60 rounded-3xl border-2 border-dashed border-indigo-500/50 my-4">
+      <div class="text-5xl mb-3">🕹️</div>
+      <h2 class="text-xl font-bold text-yellow-300 mb-1">¡Ups! No encontramos ese juego</h2>
+      <p class="text-sm text-indigo-200 mb-4">Prueba buscando otra palabra o explora todas las categorías.</p>
+      <button onclick="resetFilters()" class="btn-arcade bg-yellow-400 text-indigo-950 font-extrabold px-5 py-2.5 rounded-xl border-2 border-white">
+        Ver todos los juegos
+      </button>
+    </div>
+  </main>
+
+  <!-- PIE DE PÁGINA -->
+  <footer class="bg-indigo-950/90 border-t-2 border-indigo-800/80 py-4 px-4 text-center text-xs text-indigo-300" style="padding-bottom: calc(1rem + var(--safe-bottom));">
+    <p class="font-bold text-yellow-400 text-sm mb-1">TRUCO GAME ARCADE</p>
+    <p>Portal estilo Friv optimizado para Android, iOS y PC • Edita <code class="bg-indigo-900 px-1.5 py-0.5 rounded text-yellow-300">GAMES_CATALOG</code> para añadir tus enlaces.</p>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE VISTA PREVIA / CONTENEDOR LISTO PARA VINCULAR JUEGO          -->
+  <!-- ===================================================================== -->
+  <div id="gameModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between" style="padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);">
+    
+    <!-- Barra Superior del Modal -->
+    <div class="bg-indigo-950 border-b-2 border-yellow-400 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-lg">
+      <button onclick="closeGameModal()" class="btn-arcade bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl border-2 border-rose-300 flex items-center gap-1.5">
+        <span>⬅</span>
+        <span>Volver al Portal</span>
+      </button>
+
+      <div class="flex items-center gap-2 truncate">
+        <span id="modalGameBadge" class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-yellow-400 text-indigo-950">CATEGORÍA</span>
+        <h2 id="modalGameTitle" class="text-base sm:text-lg font-extrabold text-white truncate">Título del Juego</h2>
+      </div>
+
+      <span id="modalGameId" class="hidden sm:inline-block text-xs font-mono bg-indigo-900 text-indigo-200 px-2.5 py-1 rounded-lg border border-indigo-600">
+        id: juego
+      </span>
+    </div>
+
+    <!-- Área Central Placeholder para Iframe / URL futura -->
+    <div id="gameStage" class="flex-1 w-full max-w-3xl mx-auto flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto">
+      <!-- Se renderiza dinámicamente la tarjeta de espacio reservado -->
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CATÁLOGO DE MINIATURAS (LISTO PARA AGREGAR URLS O IFRAMES)            -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * CATÁLOGO DE 24 MINIATURAS ESTILO FRIV
+     * Para agregar un juego real más adelante:
+     * 1. Cambia `url: '#'` por la ruta de tu juego (ej: './juegos/truco.html' o 'https://...')
+     * 2. El modal cargará automáticamente un <iframe> a pantalla completa cuando `url !== '#'`.
+     */
+    const GAMES_CATALOG = [
+      {
+        id: 'truco-venezolano',
+        title: 'Truco Venezolano',
+        category: 'Cartas',
+        size: '2x2',
+        badge: '⭐ TOP #1',
+        gradient: 'from-amber-500 via-orange-600 to-red-700',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <g transform="rotate(-12 40 50)">
+              <rect x="20" y="16" width="44" height="64" rx="7" fill="#fffbeb" stroke="#78350f" stroke-width="3"/>
+              <path d="M42 30 L46 58 L38 58 Z" fill="#0284c7"/>
+              <rect x="34" y="56" width="16" height="4" rx="2" fill="#eab308"/>
+              <rect x="40" y="60" width="4" height="8" fill="#78350f"/>
+              <text x="25" y="29" font-size="11" font-weight="bold" fill="#0284c7">1</text>
+            </g>
+            <g transform="rotate(12 62 52)">
+              <rect x="38" y="18" width="44" height="64" rx="7" fill="#ffffff" stroke="#78350f" stroke-width="3"/>
+              <ellipse cx="60" cy="50" rx="11" ry="15" fill="#16a34a" stroke="#14532d" stroke-width="2.5"/>
+              <path d="M54 44 L66 56 M66 44 L54 56" stroke="#86efac" stroke-width="2"/>
+              <text x="43" y="31" font-size="11" font-weight="bold" fill="#16a34a">1</text>
+            </g>
+            <rect x="22" y="72" width="56" height="18" rx="9" fill="#facc15" stroke="#78350f" stroke-width="2.5"/>
+            <text x="50" y="84" text-anchor="middle" font-size="10" font-weight="900" fill="#451a03">¡TRUCO!</text>
+          </svg>
+        `
+      },
+      {
+        id: 'carrera-turbo',
+        title: 'Carrera Turbo',
+        category: 'Acción',
+        size: '2x2',
+        badge: '🔥 HOT',
+        gradient: 'from-rose-600 via-red-600 to-amber-600',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="18" y="68" width="64" height="12" rx="6" fill="#1e293b"/>
+            <path d="M22 64 L32 42 L66 42 L80 56 L80 64 Z" fill="#facc15" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M36 44 L44 32 L62 32 L68 44 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
+            <circle cx="35" cy="66" r="10" fill="#0f172a" stroke="#ffffff" stroke-width="3"/>
+            <circle cx="35" cy="66" r="4" fill="#94a3b8"/>
+            <circle cx="67" cy="66" r="10" fill="#0f172a" stroke="#ffffff" stroke-width="3"/>
+            <circle cx="67" cy="66" r="4" fill="#94a3b8"/>
+            <path d="M10 52 L20 50 M8 58 L19 58" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      {
+        id: 'as-de-espadas',
+        title: 'As de Espadas',
+        category: 'Cartas',
+        size: '1x1',
+        badge: 'NUEVO',
+        gradient: 'from-sky-500 via-blue-600 to-indigo-800',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="26" y="14" width="48" height="72" rx="8" fill="#ffffff" stroke="#1e1b4b" stroke-width="3"/>
+            <path d="M50 32 C38 46 32 52 32 60 C32 66 37 70 42 70 C45 70 48 68 50 65 C52 68 55 70 58 70 C63 70 68 66 68 60 C68 52 62 46 50 32 Z" fill="#0f172a"/>
+            <path d="M46 66 L54 66 L56 76 L44 76 Z" fill="#0f172a"/>
+            <text x="32" y="28" font-size="12" font-weight="900" fill="#0f172a">A</text>
+          </svg>
+        `
+      },
+      {
+        id: 'zombies-voxel',
+        title: 'Zombies Voxel',
+        category: 'Acción',
+        size: '1x1',
+        badge: 'HOT',
+        gradient: 'from-lime-500 via-emerald-600 to-teal-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="24" y="22" width="52" height="52" rx="8" fill="#4ade80" stroke="#14532d" stroke-width="3.5"/>
+            <rect x="33" y="40" width="11" height="9" fill="#0f172a"/>
+            <rect x="56" y="40" width="11" height="9" fill="#0f172a"/>
+            <rect x="44" y="50" width="12" height="7" fill="#15803d"/>
+            <rect x="36" y="61" width="28" height="7" fill="#14532d"/>
+          </svg>
+        `
+      },
+      {
+        id: 'futbol-callejero',
+        title: 'Fútbol Callejero',
+        category: 'Deportes',
+        size: '2x2',
+        badge: '⭐ POPULAR',
+        gradient: 'from-emerald-400 via-green-600 to-cyan-800',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <path d="M16 76 V24 H84 V76" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+            <line x1="28" y1="24" x2="28" y2="76" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+            <line x1="50" y1="24" x2="50" y2="76" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+            <line x1="72" y1="24" x2="72" y2="76" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+            <circle cx="50" cy="56" r="21" fill="#ffffff" stroke="#0f172a" stroke-width="3.5"/>
+            <polygon points="50,43 60,50 56,62 44,62 40,50" fill="#0f172a"/>
+          </svg>
+        `
+      },
+      {
+        id: 'galaxia-neon',
+        title: 'Galaxia Neón',
+        category: 'Arcade',
+        size: '1x1',
+        badge: 'NUEVO',
+        gradient: 'from-indigo-600 via-purple-700 to-fuchsia-800',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <path d="M50 18 L70 72 L50 60 L30 72 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+            <circle cx="50" cy="45" r="6" fill="#fde047"/>
+            <path d="M42 68 L50 85 L58 68 Z" fill="#f97316"/>
+          </svg>
+        `
+      },
+      {
+        id: 'cubos-2048',
+        title: 'Cubos 2048',
+        category: 'Puzzle',
+        size: '1x1',
+        badge: 'MENTE',
+        gradient: 'from-yellow-400 via-amber-500 to-orange-600',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="20" y="20" width="60" height="60" rx="14" fill="#fef08a" stroke="#ffffff" stroke-width="3.5"/>
+            <text x="50" y="58" text-anchor="middle" font-size="22" font-weight="900" fill="#78350f">2048</text>
+          </svg>
+        `
+      },
+      {
+        id: 'envido-pro',
+        title: 'Envido 33 Pro',
+        category: 'Cartas',
+        size: '1x1',
+        badge: 'CRIOLLO',
+        gradient: 'from-red-500 via-rose-600 to-pink-800',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="22" y="18" width="42" height="58" rx="7" fill="#fff" stroke="#881337" stroke-width="2.5"/>
+            <circle cx="43" cy="47" r="11" fill="#facc15" stroke="#b45309" stroke-width="2"/>
+            <rect x="38" y="24" width="42" height="58" rx="7" fill="#fffbeb" stroke="#881337" stroke-width="2.5"/>
+            <text x="59" y="60" text-anchor="middle" font-size="20" font-weight="900" fill="#b45309">33</text>
+          </svg>
+        `
+      },
+      {
+        id: 'snake-cyber',
+        title: 'Snake Cyber',
+        category: 'Arcade',
+        size: '1x1',
+        badge: 'CLÁSICO',
+        gradient: 'from-teal-400 via-emerald-600 to-green-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <path d="M22 72 H55 V48 H35 V28 H72" fill="none" stroke="#4ade80" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="72" cy="28" r="9" fill="#22c55e" stroke="#fff" stroke-width="2"/>
+            <circle cx="25" cy="48" r="7" fill="#f43f5e" stroke="#fff" stroke-width="2"/>
+          </svg>
+        `
+      },
+      {
+        id: 'basket-estelar',
+        title: 'Basket Estelar',
+        category: 'Deportes',
+        size: '1x1',
+        badge: 'NBA',
+        gradient: 'from-orange-500 via-amber-600 to-stone-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="50" r="28" fill="#f97316" stroke="#fff" stroke-width="3"/>
+            <path d="M22 50 H78 M50 22 V78 M30 30 Q50 50 30 70 M70 30 Q50 50 70 70" fill="none" stroke="#431407" stroke-width="3"/>
+          </svg>
+        `
+      },
+      {
+        id: 'memoria-friv',
+        title: 'Memoria Friv',
+        category: 'Puzzle',
+        size: '1x1',
+        badge: 'PAREJAS',
+        gradient: 'from-pink-500 via-fuchsia-600 to-purple-800',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="20" y="20" width="26" height="34" rx="6" fill="#fff" stroke="#701a75" stroke-width="2.5"/>
+            <text x="33" y="43" text-anchor="middle" font-size="16">💎</text>
+            <rect x="54" y="20" width="26" height="34" rx="6" fill="#fde047" stroke="#701a75" stroke-width="2.5"/>
+            <text x="67" y="43" text-anchor="middle" font-size="16" font-weight="bold" fill="#701a75">?</text>
+            <rect x="20" y="58" width="26" height="24" rx="6" fill="#fde047" stroke="#701a75" stroke-width="2.5"/>
+            <rect x="54" y="58" width="26" height="24" rx="6" fill="#fff" stroke="#701a75" stroke-width="2.5"/>
+            <text x="67" y="76" text-anchor="middle" font-size="15">👑</text>
+          </svg>
+        `
+      },
+      {
+        id: 'ninja-sombra',
+        title: 'Ninja Sombra',
+        category: 'Acción',
+        size: '1x1',
+        badge: 'NUEVO',
+        gradient: 'from-slate-700 via-zinc-800 to-neutral-950',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="50" r="28" fill="#1e293b" stroke="#94a3b8" stroke-width="3"/>
+            <rect x="26" y="41" width="48" height="14" rx="6" fill="#ef4444"/>
+            <circle cx="40" cy="48" r="3.5" fill="#ffffff"/>
+            <circle cx="60" cy="48" r="3.5" fill="#ffffff"/>
+          </svg>
+        `
+      },
+      {
+        id: 'domino-venezolano',
+        title: 'Dominó Criollo',
+        category: 'Cartas',
+        size: '2x2',
+        badge: 'CLÁSICO',
+        gradient: 'from-cyan-500 via-blue-600 to-indigo-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <g transform="rotate(-10 45 50)">
+              <rect x="28" y="14" width="44" height="72" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="3.5"/>
+              <line x1="32" y1="50" x2="68" y2="50" stroke="#1e293b" stroke-width="3"/>
+              <circle cx="40" cy="26" r="3.5" fill="#0f172a"/>
+              <circle cx="60" cy="26" r="3.5" fill="#0f172a"/>
+              <circle cx="40" cy="38" r="3.5" fill="#0f172a"/>
+              <circle cx="60" cy="38" r="3.5" fill="#0f172a"/>
+              <circle cx="50" cy="32" r="3.5" fill="#0f172a"/>
+              <circle cx="40" cy="62" r="3.5" fill="#dc2626"/>
+              <circle cx="60" cy="62" r="3.5" fill="#dc2626"/>
+              <circle cx="40" cy="74" r="3.5" fill="#dc2626"/>
+              <circle cx="60" cy="74" r="3.5" fill="#dc2626"/>
+              <circle cx="50" cy="68" r="3.5" fill="#dc2626"/>
+            </g>
+          </svg>
+        `
+      },
+      {
+        id: 'tucan-volador',
+        title: 'Tucán Volador',
+        category: 'Arcade',
+        size: '1x1',
+        badge: 'FÁCIL',
+        gradient: 'from-sky-400 via-cyan-500 to-blue-700',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="42" cy="50" r="20" fill="#1e293b" stroke="#fff" stroke-width="2.5"/>
+            <circle cx="46" cy="45" r="5" fill="#fff"/>
+            <circle cx="48" cy="45" r="2.5" fill="#000"/>
+            <path d="M58 45 Q80 44 78 55 Q62 57 58 53 Z" fill="#f97316" stroke="#fff" stroke-width="2"/>
+          </svg>
+        `
+      },
+      {
+        id: 'moto-extrema',
+        title: 'Moto Extrema',
+        category: 'Deportes',
+        size: '1x1',
+        badge: 'TURBO',
+        gradient: 'from-red-500 via-orange-600 to-yellow-600',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="30" cy="66" r="13" fill="#0f172a" stroke="#fff" stroke-width="3"/>
+            <circle cx="72" cy="66" r="13" fill="#0f172a" stroke="#fff" stroke-width="3"/>
+            <path d="M30 66 L48 44 L66 44 L72 66" fill="none" stroke="#facc15" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="52" cy="34" r="8" fill="#ffffff"/>
+          </svg>
+        `
+      },
+      {
+        id: 'tetrix-neon',
+        title: 'Bloques Neón',
+        category: 'Puzzle',
+        size: '1x1',
+        badge: 'RETRO',
+        gradient: 'from-violet-600 via-indigo-700 to-blue-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="26" y="48" width="16" height="16" rx="3" fill="#38bdf8" stroke="#fff" stroke-width="2"/>
+            <rect x="42" y="48" width="16" height="16" rx="3" fill="#38bdf8" stroke="#fff" stroke-width="2"/>
+            <rect x="58" y="48" width="16" height="16" rx="3" fill="#38bdf8" stroke="#fff" stroke-width="2"/>
+            <rect x="42" y="32" width="16" height="16" rx="3" fill="#facc15" stroke="#fff" stroke-width="2"/>
+          </svg>
+        `
+      },
+      {
+        id: 'pacman-laberinto',
+        title: 'Come Cocos',
+        category: 'Arcade',
+        size: '1x1',
+        badge: 'ARCADE',
+        gradient: 'from-yellow-400 via-amber-500 to-red-600',
+        url: './games/pac_man_arena_p2p.html',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <path d="M50 50 L76 34 A30 30 0 1 0 76 66 Z" fill="#fde047" stroke="#78350f" stroke-width="3"/>
+            <circle cx="52" cy="34" r="4" fill="#0f172a"/>
+            <circle cx="82" cy="50" r="4.5" fill="#ffffff"/>
+          </svg>
+        `
+      },
+      {
+        id: 'dragon-lava',
+        title: 'Dragón Lava',
+        category: 'Acción',
+        size: '1x1',
+        badge: 'HOT',
+        gradient: 'from-orange-600 via-red-700 to-rose-950',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="52" r="24" fill="#ea580c" stroke="#fef08a" stroke-width="3"/>
+            <polygon points="34,32 42,16 48,30" fill="#facc15"/>
+            <polygon points="52,30 58,16 66,32" fill="#facc15"/>
+            <circle cx="42" cy="48" r="4" fill="#fff"/>
+            <circle cx="58" cy="48" r="4" fill="#fff"/>
+          </svg>
+        `
+      },
+      {
+        id: 'tenis-smash',
+        title: 'Tenis Smash',
+        category: 'Deportes',
+        size: '1x1',
+        badge: 'DEPORTE',
+        gradient: 'from-lime-400 via-green-500 to-emerald-800',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="50" r="26" fill="#bef264" stroke="#365314" stroke-width="3"/>
+            <path d="M32 32 Q50 50 32 68 M68 32 Q50 50 68 68" fill="none" stroke="#ffffff" stroke-width="3.5"/>
+          </svg>
+        `
+      },
+      {
+        id: 'ajedrez-maestro',
+        title: 'Ajedrez Pro',
+        category: 'Puzzle',
+        size: '1x1',
+        badge: 'ESTRATEGIA',
+        gradient: 'from-slate-600 via-slate-800 to-indigo-950',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <path d="M36 74 H64 L60 54 L66 36 L54 42 L50 28 L46 42 L34 36 L40 54 Z" fill="#facc15" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+            <rect x="32" y="74" width="36" height="8" rx="4" fill="#ffffff"/>
+          </svg>
+        `
+      },
+      {
+        id: 'poker-royal',
+        title: 'Póker Royal',
+        category: 'Cartas',
+        size: '1x1',
+        badge: 'CASINO',
+        gradient: 'from-emerald-600 via-teal-700 to-slate-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="50" r="28" fill="#dc2626" stroke="#ffffff" stroke-width="4" stroke-dasharray="10 6"/>
+            <circle cx="50" cy="50" r="18" fill="#ffffff"/>
+            <text x="50" y="55" text-anchor="middle" font-size="14" font-weight="900" fill="#dc2626">VIP</text>
+          </svg>
+        `
+      },
+      {
+        id: 'tank-batalla',
+        title: 'Tanques 1990',
+        category: 'Acción',
+        size: '1x1',
+        badge: 'RETRO',
+        gradient: 'from-amber-600 via-yellow-700 to-stone-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <rect x="26" y="46" width="48" height="24" rx="6" fill="#84cc16" stroke="#ffffff" stroke-width="2.5"/>
+            <rect x="38" y="32" width="24" height="16" rx="4" fill="#65a30d" stroke="#ffffff" stroke-width="2"/>
+            <rect x="62" y="37" width="22" height="6" rx="2" fill="#facc15"/>
+          </svg>
+        `
+      },
+      {
+        id: 'slot-proximamente-1',
+        title: 'Próximo Juego #1',
+        category: 'Próximamente',
+        size: '1x1',
+        badge: 'VACANTE',
+        gradient: 'from-indigo-700 via-indigo-800 to-slate-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="50" r="28" fill="none" stroke="#facc15" stroke-width="4" stroke-dasharray="8 6"/>
+            <path d="M50 36 V64 M36 50 H64" stroke="#facc15" stroke-width="6" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      {
+        id: 'slot-proximamente-2',
+        title: 'Próximo Juego #2',
+        category: 'Próximamente',
+        size: '1x1',
+        badge: 'VACANTE',
+        gradient: 'from-purple-700 via-indigo-800 to-slate-900',
+        url: '#',
+        iconSvg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <circle cx="50" cy="50" r="28" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="8 6"/>
+            <path d="M50 36 V64 M36 50 H64" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/>
+          </svg>
+        `
+      }
+    ];
+
+    const CATEGORIES = [
+      { id: 'Todos', label: 'Todos', icon: '🎮' },
+      { id: 'Cartas', label: 'Cartas', icon: '🃏' },
+      { id: 'Acción', label: 'Acción', icon: '🚀' },
+      { id: 'Arcade', label: 'Arcade', icon: '🕹️' },
+      { id: 'Puzzle', label: 'Puzzle', icon: '🧩' },
+      { id: 'Deportes', label: 'Deportes', icon: '⚽' },
+      { id: 'Próximamente', label: 'Próximamente', icon: '➕' }
+    ];
+
+    // Estado global del portal
+    let activeCategory = 'Todos';
+    let searchQuery = '';
+
+    // =========================================================================
+    // RENDERIZADO DEL PORTAL (CATEGORÍAS Y CUADRÍCULA DE MINIATURAS)
+    // =========================================================================
+    function renderCategories() {
+      const bar = document.getElementById('categoryBar');
+      bar.innerHTML = CATEGORIES.map(cat => {
+        const isActive = activeCategory === cat.id;
+        return `
+          <button 
+            onclick="selectCategory('${cat.id}')"
+            class="btn-arcade px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap flex items-center gap-1.5 border-2 transition ${
+              isActive 
+                ? 'bg-yellow-400 text-indigo-950 border-white scale-105' 
+                : 'bg-indigo-800/80 text-indigo-100 border-indigo-600/60 hover:bg-indigo-700'
+            }"
+          >
+            <span>${cat.icon}</span>
+            <span>${cat.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderGamesGrid() {
+      const grid = document.getElementById('gamesGrid');
+      const emptyState = document.getElementById('emptyState');
+      const countBadge = document.getElementById('gamesCountBadge');
+
+      const filtered = GAMES_CATALOG.filter(game => {
+        const matchesCat = activeCategory === 'Todos' || game.category === activeCategory;
+        const q = searchQuery.trim().toLowerCase();
+        const matchesSearch = !q || 
+          game.title.toLowerCase().includes(q) || 
+          game.category.toLowerCase().includes(q);
+        return matchesCat && matchesSearch;
+      });
+
+      countBadge.textContent = `${filtered.length} ${filtered.length === 1 ? 'Miniatura' : 'Miniaturas'}`;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      grid.innerHTML = filtered.map(game => {
+        const isLarge = game.size === '2x2' && activeCategory === 'Todos' && !searchQuery;
+        return `
+          <div 
+            id="tile-${game.id}"
+            onclick="openGamePlaceholder('${game.id}')"
+            role="button"
+            tabindex="0"
+            aria-label="${game.title}"
+            class="game-tile ${isLarge ? 'tile-2x2' : ''} bg-gradient-to-br ${game.gradient} p-2 sm:p-3"
+          >
+            <div class="tile-gloss"></div>
+
+            <!-- Etiqueta superior -->
+            <div class="relative z-10 flex items-center justify-between gap-1">
+              <span class="bg-black/45 backdrop-blur-xs text-yellow-300 text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-white/20 uppercase tracking-wide">
+                ${game.badge}
+              </span>
+              ${isLarge ? '<span class="bg-yellow-400 text-indigo-950 text-[10px] font-black px-2 py-0.5 rounded-full shadow">DESTACADO</span>' : ''}
+            </div>
+
+            <!-- Ilustración SVG central -->
+            <div class="relative z-10 flex-1 flex items-center justify-center my-1 ${isLarge ? 'p-2 sm:p-4' : 'p-0.5'}">
+              <div class="${isLarge ? 'w-32 h-32 sm:w-44 sm:h-44' : 'w-14 h-14 sm:w-20 sm:h-20'}">
+                ${game.iconSvg}
+              </div>
+            </div>
+
+            <!-- Título inferior -->
+            <div class="relative z-10 bg-black/55 backdrop-blur-xs rounded-xl px-2 py-1 border border-white/15 text-center">
+              <h3 class="text-white font-extrabold ${isLarge ? 'text-sm sm:text-lg' : 'text-[11px] sm:text-xs'} leading-tight truncate">
+                ${game.title}
+              </h3>
+              ${isLarge ? `<p class="text-[11px] text-yellow-200 font-semibold">${game.category} • Espacio listo</p>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectCategory(catId) {
+      activeCategory = catId;
+      renderCategories();
+      renderGamesGrid();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val;
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (val.trim().length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+      renderGamesGrid();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      handleSearch('');
+    }
+
+    function resetFilters() {
+      activeCategory = 'Todos';
+      clearSearch();
+      renderCategories();
+      renderGamesGrid();
+    }
+
+    // Resalta una miniatura al azar en la cuadrícula ("¡Sorpresa!")
+    function highlightRandomTile() {
+      const tiles = document.querySelectorAll('.game-tile');
+      if (!tiles.length) return;
+      tiles.forEach(t => t.classList.remove('tile-highlighted'));
+      const chosen = tiles[Math.floor(Math.random() * tiles.length)];
+      chosen.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      void chosen.offsetWidth; // reinicia animación
+      chosen.classList.add('tile-highlighted');
+    }
+
+    // =========================================================================
+    // MODAL DE ESPACIO LISTO PARA VINCULAR JUEGO / IFRAME
+    // =========================================================================
+    function openGamePlaceholder(gameId) {
+      const game = GAMES_CATALOG.find(g => g.id === gameId);
+      if (!game) return;
+
+      document.body.classList.add('game-modal-open');
+      const modal = document.getElementById('gameModal');
+      modal.classList.remove('hidden');
+
+      document.getElementById('modalGameTitle').textContent = game.title;
+      document.getElementById('modalGameBadge').textContent = game.category;
+      document.getElementById('modalGameId').textContent = `id: "${game.id}"`;
+
+      const stage = document.getElementById('gameStage');
+
+      // Si ya vinculaste una URL real en GAMES_CATALOG, la abre en un iframe automáticamente
+      if (game.url && game.url !== '#') {
+        stage.innerHTML = `
+          <iframe 
+            src="${game.url}" 
+            title="${game.title}" 
+            class="w-full h-full rounded-2xl border-4 border-yellow-400 bg-black shadow-2xl"
+            allow="fullscreen; gamepad; autoplay"
+          ></iframe>
+        `;
+        return;
+      }
+
+      // Si url === '#', muestra la ficha limpia de espacio reservado
+      stage.innerHTML = `
+        <div class="w-full bg-indigo-950/90 border-4 border-yellow-400 rounded-3xl p-5 sm:p-8 text-center shadow-2xl">
+          <div class="w-24 h-24 sm:w-28 sm:h-28 mx-auto mb-4 rounded-3xl bg-gradient-to-br ${game.gradient} p-3 border-2 border-white shadow-lg">
+            ${game.iconSvg}
+          </div>
+
+          <span class="inline-block bg-emerald-400/20 text-emerald-300 border border-emerald-400/50 text-xs font-extrabold px-3 py-1 rounded-full mb-2">
+            ✅ Espacio listo para vincular juego
+          </span>
+
+          <h3 class="text-2xl sm:text-3xl font-black text-white mb-2">${game.title}</h3>
+          <p class="text-sm text-indigo-200 max-w-md mx-auto mb-5">
+            Esta miniatura aún no tiene un juego conectado. Para activarla, abre <code class="text-yellow-300 font-bold">index.html</code> y asigna la ruta o URL de tu juego en <code class="text-yellow-300 font-bold">GAMES_CATALOG</code>:
+          </p>
+
+          <div class="bg-slate-950 border border-indigo-600/70 rounded-2xl p-3.5 text-left font-mono text-xs sm:text-sm text-sky-300 overflow-x-auto mb-6">
+            <div>{</div>
+            <div class="pl-4">id: <span class="text-amber-300">'${game.id}'</span>,</div>
+            <div class="pl-4">title: <span class="text-amber-300">'${game.title}'</span>,</div>
+            <div class="pl-4">url: <span class="text-emerald-400">'./juegos/${game.id}.html'</span> <span class="text-slate-400">// &lt;-- Pega aquí tu URL o archivo</span></div>
+            <div>}</div>
+          </div>
+
+          <button onclick="closeGameModal()" class="btn-arcade bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-black px-6 py-3 rounded-2xl border-2 border-white text-sm sm:text-base">
+            Entendido, volver a las miniaturas
+          </button>
+        </div>
+      `;
+    }
+
+    function closeGameModal() {
+      document.getElementById('gameModal').classList.add('hidden');
+      document.getElementById('gameStage').innerHTML = '';
+      document.body.classList.remove('game-modal-open');
+    }
+
+    // Inicializar portal al cargar
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCategories();
+      renderGamesGrid();
+    });
+  </script>
+</body>
+</html>

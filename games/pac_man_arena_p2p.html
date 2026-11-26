@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Pac-Man Arena P2P - Truco Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #090d16 100%);
+      color: #ffffff;
+      font-family: 'Fredoka', 'Inter', sans-serif;
+      touch-action: none;
+    }
+
+    .btn-arcade {
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .btn-arcade:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .dpad-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 2px solid rgba(148, 163, 184, 0.45);
+      box-shadow: 0 4px 0 rgba(2, 6, 23, 0.85);
+      transition: transform 0.05s ease, background 0.1s ease;
+    }
+    .dpad-btn:active, .dpad-btn.active {
+      transform: scale(0.92) translateY(2px);
+      background: rgba(250, 204, 21, 0.35);
+      border-color: #facc15;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      70% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between" style="padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);">
+
+  <!-- BARRA SUPERIOR HUD -->
+  <header class="w-full bg-slate-950/90 border-b-2 border-indigo-500/50 px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-xl bg-yellow-400 flex items-center justify-center border-2 border-white shadow">
+        <svg viewBox="0 0 40 40" class="w-6 h-6">
+          <path d="M20 20 L35 10 A17 17 0 1 0 35 30 Z" fill="#0f172a"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-extrabold text-yellow-400 leading-none tracking-wide">PAC-MAN ARENA</h1>
+        <span id="connStatusText" class="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> Listo (1-4 Jugadores P2P)
+        </span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button id="toggleDpadBtn" onclick="toggleDpad()" class="btn-arcade bg-indigo-800 text-indigo-100 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-indigo-400/50" title="Mostrar/Ocultar Cruceta">
+        🕹️ Pad
+      </button>
+      <button id="soundBtn" onclick="toggleSound()" class="btn-arcade bg-slate-800 text-yellow-300 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-slate-600" title="Sonido">
+        🔊
+      </button>
+      <button id="quitGameBtn" onclick="returnToMenu()" class="hidden btn-arcade bg-rose-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-xl border border-rose-300">
+        Salir
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENEDOR PRINCIPAL -->
+  <main class="relative flex-1 w-full flex flex-col items-center justify-center overflow-hidden">
+
+    <!-- ==================== PANTALLA 1: MENÚ PRINCIPAL ==================== -->
+    <section id="menuScreen" class="w-full max-w-md px-4 py-3 flex flex-col gap-3 animate-pop overflow-y-auto max-h-full">
+      <div class="bg-slate-900/90 border-2 border-yellow-400/80 rounded-3xl p-4 sm:p-5 shadow-2xl text-center">
+        <div class="inline-block bg-fuchsia-600 text-white text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider mb-1">
+          Multijugador P2P en Vivo
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black bg-gradient-to-b from-yellow-200 via-yellow-400 to-amber-500 bg-clip-text text-transparent">
+          PAC-MAN VS FANTASMAS
+        </h2>
+        <p class="text-xs text-slate-300 mt-1">
+          Juega solo contra 3 bots o con 2 a 4 amigos desde sus teléfonos. ¡El rol de Pac-Man se sortea al azar!
+        </p>
+
+        <!-- Nombre del jugador -->
+        <div class="mt-3 text-left">
+          <label class="text-[11px] font-bold text-indigo-300 uppercase ml-1">Tu Apodo:</label>
+          <input id="playerNameInput" type="text" maxlength="12" placeholder="Jugador"
+            class="w-full mt-1 bg-slate-950 border-2 border-indigo-500/60 focus:border-yellow-400 rounded-xl px-3 py-2 text-sm font-bold text-white outline-none" />
+        </div>
+
+        <!-- Botón 1 Jugador -->
+        <button onclick="startSoloGame()" class="btn-arcade w-full mt-4 bg-gradient-to-r from-yellow-400 to-amber-500 text-slate-950 font-black text-base py-3 rounded-2xl border-2 border-white flex items-center justify-center gap-2">
+          <span>🟡</span>
+          <span>1 JUGADOR (VS 3 BOTS)</span>
+        </button>
+
+        <div class="relative my-3 flex items-center justify-center">
+          <div class="border-t border-slate-700 w-full"></div>
+          <span class="bg-slate-900 px-2 text-[11px] font-bold text-slate-400 uppercase">Multijugador P2P</span>
+          <div class="border-t border-slate-700 w-full"></div>
+        </div>
+
+        <!-- Crear Sala -->
+        <button onclick="createP2PRoom()" class="btn-arcade w-full bg-gradient-to-r from-emerald-400 to-teal-600 text-slate-950 font-black text-sm py-3 rounded-2xl border-2 border-emerald-200 flex items-center justify-center gap-2">
+          <span>📡</span>
+          <span>CREAR SALA (2-4 TELÉFONOS)</span>
+        </button>
+
+        <!-- Unirse a Sala -->
+        <div class="mt-2.5 flex gap-2">
+          <input id="roomCodeInput" type="text" maxlength="4" placeholder="CÓDIGO"
+            class="w-28 bg-slate-950 border-2 border-sky-500/60 focus:border-sky-400 rounded-xl px-3 py-2.5 text-center text-base font-black uppercase tracking-widest text-sky-300 outline-none" />
+          <button onclick="joinP2PRoom()" class="btn-arcade flex-1 bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-black text-sm py-2.5 rounded-xl border-2 border-sky-300">
+            UNIRSE A SALA
+          </button>
+        </div>
+
+        <p id="menuErrorMsg" class="hidden mt-2 text-xs font-bold text-rose-400 bg-rose-950/60 border border-rose-500/40 rounded-xl px-3 py-1.5"></p>
+      </div>
+    </section>
+
+    <!-- ==================== PANTALLA 2: LOBBY P2P ==================== -->
+    <section id="lobbyScreen" class="hidden w-full max-w-md px-4 py-3 flex flex-col gap-3 animate-pop">
+      <div class="bg-slate-900/95 border-2 border-sky-400 rounded-3xl p-4 sm:p-5 shadow-2xl">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-extrabold uppercase text-sky-300 bg-sky-950 px-2.5 py-1 rounded-lg border border-sky-500/40">
+            Sala P2P Activa
+          </span>
+          <span id="lobbyCountBadge" class="text-xs font-black text-yellow-300 bg-indigo-950 px-2.5 py-1 rounded-lg">
+            1 / 4 Jugadores
+          </span>
+        </div>
+
+        <!-- Código de Sala Grande -->
+        <div class="bg-slate-950 border-2 border-dashed border-yellow-400/80 rounded-2xl p-3 text-center my-2">
+          <div class="text-[11px] text-slate-400 font-bold uppercase">Código para compartir</div>
+          <div id="displayRoomCode" class="text-3xl sm:text-4xl font-black tracking-[0.25em] text-yellow-400 my-1">----</div>
+          <div class="flex justify-center gap-2 mt-2">
+            <button onclick="copyRoomCode()" class="btn-arcade bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl border border-indigo-300">
+              📋 Copiar Código
+            </button>
+            <button onclick="copyRoomLink()" class="btn-arcade bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl border border-emerald-300">
+              🔗 Copiar Enlace
+            </button>
+          </div>
+          <p id="copyFeedback" class="text-[11px] text-emerald-400 font-bold mt-1.5 h-4"></p>
+        </div>
+
+        <!-- Lista de jugadores conectados -->
+        <div class="mt-3">
+          <div class="text-xs font-bold text-slate-300 mb-1.5">Jugadores en la sala (roles aleatorios al iniciar):</div>
+          <div id="lobbyPlayersList" class="flex flex-col gap-1.5"></div>
+        </div>
+
+        <!-- Configuración rápida (Host) -->
+        <div id="hostControls" class="mt-4 flex flex-col gap-2">
+          <div class="flex items-center justify-between bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-700">
+            <span class="text-xs font-bold text-slate-200">Vidas de Pac-Man:</span>
+            <select id="livesSelect" onchange="broadcastLobbyState()" class="bg-indigo-900 text-yellow-300 text-xs font-extrabold px-2.5 py-1 rounded-lg border border-indigo-500 outline-none">
+              <option value="1">1 Vida (Muerte Súbita)</option>
+              <option value="2">2 Vidas</option>
+              <option value="3" selected>3 Vidas (Clásico)</option>
+            </select>
+          </div>
+
+          <button id="startMatchBtn" onclick="hostStartMultiplayerMatch()" class="btn-arcade w-full bg-gradient-to-r from-yellow-400 to-orange-500 text-slate-950 font-black text-base py-3 rounded-2xl border-2 border-white">
+            🎲 SORTEAR ROLES Y EMPEZAR
+          </button>
+        </div>
+
+        <div id="guestWaitingMsg" class="hidden mt-4 text-center bg-indigo-950/70 border border-indigo-500/40 rounded-2xl p-3">
+          <p class="text-xs font-bold text-indigo-200 animate-pulse">
+            ⏳ Esperando a que el anfitrión inicie la partida...
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANTALLA 3: ARENA DE JUEGO ==================== -->
+    <section id="gameScreen" class="hidden w-full h-full flex flex-col items-center justify-between py-1 px-2">
+      
+      <!-- Marcador Superior Compacto -->
+      <div class="w-full max-w-lg flex items-center justify-between bg-slate-900/90 border border-indigo-500/40 rounded-2xl px-3 py-1.5 text-xs shrink-0">
+        <div class="flex items-center gap-2">
+          <span id="hudRoleBadge" class="px-2 py-0.5 rounded-lg font-black text-[11px] bg-yellow-400 text-slate-950">
+            🟡 PAC-MAN
+          </span>
+          <span id="hudLives" class="tracking-widest text-sm">❤️❤️❤️</span>
+        </div>
+
+        <div id="powerTimerBanner" class="hidden px-2.5 py-0.5 rounded-full bg-sky-500 text-slate-950 font-black text-[11px] animate-bounce">
+          ⚡ PODER: <span id="powerSeconds">7</span>s
+        </div>
+
+        <div class="text-right font-extrabold">
+          <span class="text-slate-400">BOLITAS:</span>
+          <span id="hudPelletsLeft" class="text-yellow-300">0</span>
+        </div>
+      </div>
+
+      <!-- Contenedor Responsivo del Canvas -->
+      <div id="canvasContainer" class="relative flex-1 w-full max-w-lg flex items-center justify-center my-1 min-h-0">
+        <canvas id="gameCanvas" class="rounded-2xl border-2 border-blue-500/80 shadow-[0_0_25px_rgba(59,130,246,0.4)] bg-slate-950"></canvas>
+
+        <!-- Overlay de Revelación de Rol / Cuenta Regresiva -->
+        <div id="roleRevealOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-4 text-center z-10">
+          <div id="revealEmoji" class="text-6xl mb-2 animate-bounce">🟡</div>
+          <div class="text-xs font-extrabold uppercase tracking-widest text-indigo-300">Tu rol en esta ronda es:</div>
+          <h3 id="revealTitle" class="text-2xl sm:text-3xl font-black text-yellow-400 mt-1">¡ERES PAC-MAN!</h3>
+          <p id="revealDesc" class="text-xs sm:text-sm text-slate-200 mt-1.5 max-w-xs">
+            ¡Come todas las bolitas y usa las píldoras grandes para cazar fantasmas!
+          </p>
+          <div id="revealCountdown" class="mt-4 text-3xl font-black text-white bg-indigo-600 w-12 h-12 rounded-full flex items-center justify-center border-2 border-white">
+            3
+          </div>
+        </div>
+
+        <!-- Overlay de Fin de Partida -->
+        <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center p-4 text-center z-20">
+          <div id="winnerEmoji" class="text-5xl mb-1">🏆</div>
+          <h3 id="winnerTitle" class="text-2xl font-black text-yellow-400">¡PAC-MAN GANA!</h3>
+          <p id="winnerSubtitle" class="text-xs text-slate-300 mb-3">Ha limpiado todo el laberinto</p>
+
+          <div id="scoreboardList" class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-2xl p-2.5 mb-4 flex flex-col gap-1.5 text-xs"></div>
+
+          <div class="flex gap-2 w-full max-w-xs">
+            <button id="playAgainBtn" onclick="handlePlayAgain()" class="btn-arcade flex-1 bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black py-2.5 rounded-xl border-2 border-white text-xs sm:text-sm">
+              🔄 Otra Ronda
+            </button>
+            <button onclick="returnToMenu()" class="btn-arcade bg-slate-700 text-white font-bold px-3.5 py-2.5 rounded-xl border border-slate-500 text-xs sm:text-sm">
+              Menú
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cruceta Táctil Ergonómica (D-Pad) -->
+      <div id="dpadContainer" class="w-full max-w-xs flex items-center justify-between px-4 pb-1 shrink-0">
+        <div class="text-[10px] text-slate-400 leading-tight max-w-[110px]">
+          💡 Desliza en el mapa o usa la cruceta
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 w-36 h-32">
+          <div></div>
+          <button ontouchstart="setLocalInput(0, -1, event)" onmousedown="setLocalInput(0, -1, event)" class="dpad-btn rounded-xl flex items-center justify-center text-lg font-black text-white">▲</button>
+          <div></div>
+          <button ontouchstart="setLocalInput(-1, 0, event)" onmousedown="setLocalInput(-1, 0, event)" class="dpad-btn rounded-xl flex items-center justify-center text-lg font-black text-white">◀</button>
+          <div class="rounded-xl bg-slate-900/60 border border-slate-800 flex items-center justify-center text-xs text-slate-500">●</div>
+          <button ontouchstart="setLocalInput(1, 0, event)" onmousedown="setLocalInput(1, 0, event)" class="dpad-btn rounded-xl flex items-center justify-center text-lg font-black text-white">▶</button>
+          <div></div>
+          <button ontouchstart="setLocalInput(0, 1, event)" onmousedown="setLocalInput(0, 1, event)" class="dpad-btn rounded-xl flex items-center justify-center text-lg font-black text-white">▼</button>
+          <div></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. SINTETIZADOR DE SONIDO RETRO (WEB AUDIO API SIN ARCHIVOS EXTERNOS)
+    // =========================================================================
+    let audioCtx = null;
+    let soundEnabled = true;
+    let wakaToggle = false;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playTone(freq, duration, type = 'sine', vol = 0.08, slideFreq = null) {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideFreq) {
+        osc.frequency.exponentialRampToValueAtTime(slideFreq, audioCtx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function sfxWaka() {
+      wakaToggle = !wakaToggle;
+      playTone(wakaToggle ? 320 : 440, 0.07, 'triangle', 0.06, wakaToggle ? 460 : 300);
+    }
+
+    function sfxPowerPellet() {
+      playTone(300, 0.25, 'square', 0.08, 780);
+    }
+
+    function sfxEatGhost() {
+      playTone(520, 0.3, 'sawtooth', 0.1, 1040);
+    }
+
+    function sfxDie() {
+      playTone(480, 0.45, 'sawtooth', 0.1, 110);
+    }
+
+    function sfxWin() {
+      playTone(523, 0.12, 'triangle', 0.1);
+      setTimeout(() => playTone(659, 0.12, 'triangle', 0.1), 120);
+      setTimeout(() => playTone(784, 0.25, 'triangle', 0.12), 240);
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundBtn').textContent = soundEnabled ? '🔊' : '🔇';
+    }
+
+    // =========================================================================
+    // 2. DEFINICIÓN DEL LABERINTO CLÁSICO (19x21 CELDAS)
+    // 1 = Muro, 0 = Bolita, 2 = Píldora de Poder, 3 = Vacío/Base, 4 = Túnel
+    // =========================================================================
+    const BASE_MAP = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,2,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,2,1],
+      [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+      [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,0,1],
+      [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+      [1,1,1,1,0,1,1,1,3,1,3,1,1,1,0,1,1,1,1],
+      [1,1,1,1,0,1,3,3,3,3,3,3,3,1,0,1,1,1,1],
+      [4,3,3,3,0,3,3,1,1,3,1,1,3,3,0,3,3,3,4],
+      [1,1,1,1,0,1,3,1,3,3,3,1,3,1,0,1,1,1,1],
+      [1,1,1,1,0,1,3,1,1,1,1,1,3,1,0,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+      [1,2,0,1,0,0,0,0,0,3,0,0,0,0,0,1,0,2,1],
+      [1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1],
+      [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+      [1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    const ROWS = BASE_MAP.length;
+    const COLS = BASE_MAP[0].length;
+
+    const ROLE_CONFIG = [
+      { role: 'pacman', name: 'Pac-Man', color: '#facc15', spawn: { x: 9, y: 14 } },
+      { role: 'ghost_red', name: 'Blinky (Rojo)', color: '#ef4444', spawn: { x: 9, y: 8 } },
+      { role: 'ghost_pink', name: 'Pinky (Rosa)', color: '#ec4899', spawn: { x: 8, y: 10 } },
+      { role: 'ghost_cyan', name: 'Inky (Cian)', color: '#06b6d4', spawn: { x: 10, y: 10 } }
+    ];
+
+    // =========================================================================
+    // 3. ESTADO DEL JUEGO Y RED P2P (PEERJS)
+    // =========================================================================
+    let mode = 'menu'; // 'menu' | 'lobby' | 'playing'
+    let networkRole = 'solo'; // 'solo' | 'host' | 'client'
+    let peer = null;
+    let hostConn = null;
+    let clientConns = {}; // peerId -> DataConnection
+    let myPeerId = 'local-player';
+    let roomCode = '';
+
+    // Jugadores en lobby: [{ id, name, isHost }]
+    let lobbyPlayers = [];
+
+    // Estado autoritativo de la partida (Host lo simula y transmite)
+    let gameState = {
+      map: [],
+      pelletsRemaining: 0,
+      lives: 3,
+      maxLives: 3,
+      powerTimer: 0,
+      countdown: 0,
+      status: 'idle', // 'countdown' | 'playing' | 'gameover'
+      winner: '',
+      winnerSub: '',
+      actors: [] // 4 actores: Pac-Man + 3 Fantasmas
+    };
+
+    // Controles locales
+    let desiredDir = { x: 0, y: 0 };
+    let showDpad = true;
+    let lastTickTime = 0;
+    let networkSyncCounter = 0;
+    let animFrameId = null;
+
+    // =========================================================================
+    // 4. INICIALIZACIÓN Y GESTIÓN DE SALAS P2P
+    // =========================================================================
+    function getPlayerName() {
+      const val = document.getElementById('playerNameInput').value.trim();
+      return val || 'Jugador ' + Math.floor(10 + Math.random() * 89);
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function showMenuError(msg) {
+      const el = document.getElementById('menuErrorMsg');
+      if (!msg) {
+        el.classList.add('hidden');
+        return;
+      }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function setConnStatus(text, colorClass = 'text-emerald-400') {
+      const el = document.getElementById('connStatusText');
+      el.className = `text-[10px] ${colorClass} font-bold flex items-center gap-1`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-current inline-block"></span> ${text}`;
+    }
+
+    function cleanupNetwork() {
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      if (hostConn) { try { hostConn.close(); } catch (e) {} hostConn = null; }
+      Object.values(clientConns).forEach(c => { try { c.close(); } catch (e) {} });
+      clientConns = {};
+      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    }
+
+    function returnToMenu() {
+      cleanupNetwork();
+      mode = 'menu';
+      networkRole = 'solo';
+      document.getElementById('menuScreen').classList.remove('hidden');
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('quitGameBtn').classList.add('hidden');
+      setConnStatus('Listo (1-4 Jugadores P2P)', 'text-emerald-400');
+    }
+
+    // --- MODO 1 JUGADOR ---
+    function startSoloGame() {
+      initAudio();
+      cleanupNetwork();
+      networkRole = 'solo';
+      myPeerId = 'solo-user';
+      lobbyPlayers = [{ id: myPeerId, name: getPlayerName(), isHost: true }];
+      setConnStatus('Modo Solo (1P vs 3 Bots)', 'text-yellow-300');
+      initMatch(true); // En modo solo el humano siempre es Pac-Man
+    }
+
+    // --- CREAR SALA P2P (HOST) ---
+    function createP2PRoom() {
+      initAudio();
+      showMenuError('');
+      cleanupNetwork();
+      networkRole = 'host';
+      roomCode = generateRoomCode();
+      const peerId = 'truco-pacman-' + roomCode;
+
+      setConnStatus('Creando sala P2P...', 'text-amber-300');
+
+      peer = new Peer(peerId, { debug: 1 });
+
+      peer.on('open', (id) => {
+        myPeerId = id;
+        lobbyPlayers = [{ id: myPeerId, name: getPlayerName(), isHost: true }];
+        setConnStatus(`Sala ${roomCode} (Anfitrión)`, 'text-emerald-400');
+        openLobbyUI();
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('open', () => {
+          if (lobbyPlayers.length >= 4 || mode !== 'lobby') {
+            conn.send({ type: 'error', message: 'La sala está llena o ya empezó.' });
+            setTimeout(() => conn.close(), 300);
+            return;
+          }
+          clientConns[conn.peer] = conn;
+        });
+
+        conn.on('data', (data) => handleHostReceiveData(conn.peer, data));
+
+        conn.on('close', () => {
+          delete clientConns[conn.peer];
+          lobbyPlayers = lobbyPlayers.filter(p => p.id !== conn.peer);
+          if (mode === 'lobby') {
+            broadcastLobbyState();
+          } else if (mode === 'playing') {
+            // Si un jugador se desconecta en plena partida, un bot toma su actor
+            const actor = gameState.actors.find(a => a.ownerId === conn.peer);
+            if (actor) {
+              actor.isBot = true;
+              actor.ownerId = null;
+              actor.name = actor.name + ' (Bot)';
+            }
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        showMenuError('Error de conexión P2P: ' + err.type + '. Intenta de nuevo.');
+        setConnStatus('Error de red', 'text-rose-400');
+      });
+    }
+
+    // --- UNIRSE A SALA P2P (CLIENT) ---
+    function joinP2PRoom() {
+      initAudio();
+      showMenuError('');
+      const codeInput = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+      if (codeInput.length !== 4) {
+        showMenuError('Ingresa el código de 4 letras/números de la sala.');
+        return;
+      }
+
+      cleanupNetwork();
+      networkRole = 'client';
+      roomCode = codeInput;
+      setConnStatus(`Conectando a ${roomCode}...`, 'text-sky-300');
+
+      peer = new Peer({ debug: 1 });
+
+      peer.on('open', (id) => {
+        myPeerId = id;
+        const targetHostId = 'truco-pacman-' + roomCode;
+        hostConn = peer.connect(targetHostId, { reliable: true });
+
+        hostConn.on('open', () => {
+          setConnStatus(`Conectado a Sala ${roomCode}`, 'text-emerald-400');
+          hostConn.send({
+            type: 'join',
+            name: getPlayerName()
+          });
+          openLobbyUI();
+        });
+
+        hostConn.on('data', (data) => handleClientReceiveData(data));
+
+        hostConn.on('close', () => {
+          showMenuError('Se perdió la conexión con el anfitrión.');
+          returnToMenu();
+        });
+      });
+
+      peer.on('error', (err) => {
+        showMenuError('No se encontró la sala "' + roomCode + '". Verifica el código.');
+        setConnStatus('Sala no encontrada', 'text-rose-400');
+      });
+    }
+
+    function handleHostReceiveData(senderId, data) {
+      if (!data || !data.type) return;
+
+      if (data.type === 'join') {
+        if (lobbyPlayers.length >= 4) return;
+        lobbyPlayers.push({
+          id: senderId,
+          name: (data.name || 'Jugador').slice(0, 12),
+          isHost: false
+        });
+        broadcastLobbyState();
+      } else if (data.type === 'input' && mode === 'playing') {
+        const actor = gameState.actors.find(a => a.ownerId === senderId);
+        if (actor && data.dir) {
+          actor.nextDir = { x: Math.sign(data.dir.x), y: Math.sign(data.dir.y) };
+        }
+      }
+    }
+
+    function handleClientReceiveData(data) {
+      if (!data || !data.type) return;
+
+      if (data.type === 'error') {
+        showMenuError(data.message);
+        returnToMenu();
+      } else if (data.type === 'lobby_update') {
+        lobbyPlayers = data.players;
+        document.getElementById('livesSelect').value = data.lives || 3;
+        renderLobbyPlayers();
+      } else if (data.type === 'match_start') {
+        gameState = data.state;
+        enterGameScreen();
+      } else if (data.type === 'state_sync') {
+        // Actualizar estado desde el host
+        const prevPellets = gameState.pelletsRemaining;
+        const prevPower = gameState.powerTimer;
+        gameState = data.state;
+
+        if (gameState.pelletsRemaining < prevPellets) sfxWaka();
+        if (gameState.powerTimer > 6.5 && prevPower <= 0) sfxPowerPellet();
+        updateHUD();
+        if (gameState.status === 'gameover') {
+          showGameOverOverlay();
+        } else {
+          document.getElementById('gameOverOverlay').classList.add('hidden');
+        }
+      } else if (data.type === 'back_to_lobby') {
+        openLobbyUI();
+      }
+    }
+
+    function broadcastToClients(payload) {
+      Object.values(clientConns).forEach(conn => {
+        if (conn.open) conn.send(payload);
+      });
+    }
+
+    function broadcastLobbyState() {
+      const lives = parseInt(document.getElementById('livesSelect').value, 10) || 3;
+      renderLobbyPlayers();
+      broadcastToClients({
+        type: 'lobby_update',
+        players: lobbyPlayers,
+        lives
+      });
+    }
+
+    // =========================================================================
+    // 5. INTERFAZ DEL LOBBY Y COMPARTIR CÓDIGO
+    // =========================================================================
+    function openLobbyUI() {
+      mode = 'lobby';
+      document.getElementById('menuScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+      document.getElementById('quitGameBtn').classList.remove('hidden');
+      document.getElementById('displayRoomCode').textContent = roomCode;
+
+      if (networkRole === 'host') {
+        document.getElementById('hostControls').classList.remove('hidden');
+        document.getElementById('guestWaitingMsg').classList.add('hidden');
+      } else {
+        document.getElementById('hostControls').classList.add('hidden');
+        document.getElementById('guestWaitingMsg').classList.remove('hidden');
+      }
+      renderLobbyPlayers();
+    }
+
+    function renderLobbyPlayers() {
+      const list = document.getElementById('lobbyPlayersList');
+      const countBadge = document.getElementById('lobbyCountBadge');
+      countBadge.textContent = `${lobbyPlayers.length} / 4 Jugadores`;
+
+      let html = lobbyPlayers.map((p, idx) => `
+        <div class="flex items-center justify-between bg-slate-950/90 border border-indigo-500/40 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span class="text-base">${p.isHost ? '👑' : '📱'}</span>
+            <span class="text-sm font-extrabold text-white">${p.name}</span>
+            ${p.id === myPeerId ? '<span class="text-[10px] bg-yellow-400 text-slate-950 font-black px-1.5 py-0.5 rounded">TÚ</span>' : ''}
+          </div>
+          <span class="text-[11px] font-bold text-emerald-400">Listo</span>
+        </div>
+      `).join('');
+
+      // Mostrar puestos que serán rellenados por Bots
+      const botsNeeded = 4 - lobbyPlayers.length;
+      for (let i = 0; i < botsNeeded; i++) {
+        html += `
+          <div class="flex items-center justify-between bg-slate-950/40 border border-dashed border-slate-700 rounded-xl px-3 py-1.5 opacity-75">
+            <div class="flex items-center gap-2">
+              <span class="text-sm">🤖</span>
+              <span class="text-xs font-bold text-slate-400">Bot Fantasma #${i + 1}</span>
+            </div>
+            <span class="text-[10px] font-bold text-slate-500">Automático</span>
+          </div>
+        `;
+      }
+
+      list.innerHTML = html;
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    function copyRoomCode() {
+      copyTextFallback(roomCode);
+      const fb = document.getElementById('copyFeedback');
+      fb.textContent = '✅ ¡Código ' + roomCode + ' copiado!';
+      setTimeout(() => fb.textContent = '', 2500);
+    }
+
+    function copyRoomLink() {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', roomCode);
+      copyTextFallback(url.toString());
+      const fb = document.getElementById('copyFeedback');
+      fb.textContent = '✅ ¡Enlace directo copiado para WhatsApp!';
+      setTimeout(() => fb.textContent = '', 2500);
+    }
+
+    // =========================================================================
+    // 6. SORTEO ALEATORIO DE ROLES E INICIO DE PARTIDA
+    // =========================================================================
+    function hostStartMultiplayerMatch() {
+      if (networkRole !== 'host') return;
+      initMatch(false);
+    }
+
+    function initMatch(forceHumanPacman = false) {
+      const maxLives = forceHumanPacman ? 3 : (parseInt(document.getElementById('livesSelect').value, 10) || 3);
+
+      // Clonar mapa
+      const mapClone = BASE_MAP.map(row => [...row]);
+      let pellets = 0;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (mapClone[r][c] === 0 || mapClone[r][c] === 2) pellets++;
+        }
+      }
+
+      // Mezclar jugadores aleatoriamente para asignar roles (Pac-Man vs Fantasmas)
+      let shuffledPlayers = [...lobbyPlayers];
+      if (!forceHumanPacman) {
+        for (let i = shuffledPlayers.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffledPlayers[i], shuffledPlayers[j]] = [shuffledPlayers[j], shuffledPlayers[i]];
+        }
+      }
+
+      // Construir los 4 actores
+      const actors = ROLE_CONFIG.map((cfg, index) => {
+        const assignedPlayer = shuffledPlayers[index];
+        if (assignedPlayer) {
+          return {
+            role: cfg.role,
+            name: assignedPlayer.name,
+            color: cfg.color,
+            ownerId: assignedPlayer.id,
+            isBot: false,
+            x: cfg.spawn.x,
+            y: cfg.spawn.y,
+            dir: { x: 0, y: 0 },
+            nextDir: { x: 0, y: 0 },
+            score: 0,
+            eatenTimer: 0
+          };
+        } else {
+          return {
+            role: cfg.role,
+            name: cfg.name + ' (Bot)',
+            color: cfg.color,
+            ownerId: null,
+            isBot: true,
+            x: cfg.spawn.x,
+            y: cfg.spawn.y,
+            dir: { x: 0, y: -1 },
+            nextDir: { x: 0, y: -1 },
+            score: 0,
+            eatenTimer: 0
+          };
+        }
+      });
+
+      gameState = {
+        map: mapClone,
+        pelletsRemaining: pellets,
+        lives: maxLives,
+        maxLives: maxLives,
+        powerTimer: 0,
+        countdown: 3.0,
+        status: 'countdown',
+        winner: '',
+        winnerSub: '',
+        actors
+      };
+
+      if (networkRole === 'host') {
+        broadcastToClients({ type: 'match_start', state: gameState });
+      }
+
+      enterGameScreen();
+    }
+
+    function enterGameScreen() {
+      mode = 'playing';
+      desiredDir = { x: 0, y: 0 };
+      document.getElementById('menuScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+      document.getElementById('quitGameBtn').classList.remove('hidden');
+      document.getElementById('gameOverOverlay').classList.add('hidden');
+
+      resizeCanvas();
+      showRoleRevealBanner();
+      updateHUD();
+
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      lastTickTime = performance.now();
+      animFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function showRoleRevealBanner() {
+      const myActor = gameState.actors.find(a => a.ownerId === myPeerId) || gameState.actors[0];
+      const overlay = document.getElementById('roleRevealOverlay');
+      const emoji = document.getElementById('revealEmoji');
+      const title = document.getElementById('revealTitle');
+      const desc = document.getElementById('revealDesc');
+
+      if (myActor.role === 'pacman') {
+        emoji.textContent = '🟡';
+        title.textContent = '¡ERES PAC-MAN!';
+        title.className = 'text-2xl sm:text-3xl font-black text-yellow-400 mt-1';
+        desc.textContent = '¡Come todas las bolitas del laberinto y usa las píldoras grandes para devorar fantasmas!';
+      } else {
+        emoji.textContent = '👻';
+        title.textContent = '¡ERES UN FANTASMA!';
+        title.className = 'text-2xl sm:text-3xl font-black text-rose-400 mt-1';
+        desc.textContent = '¡Coordínate con los otros fantasmas para acorralar y atrapar a Pac-Man antes de que limpie el mapa!';
+      }
+
+      overlay.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 7. MOTOR DE FÍSICA, COLISIONES E INTELIGENCIA ARTIFICIAL (HOST / SOLO)
+    // =========================================================================
+    function isWalkable(c, r, isGhost) {
+      if (r < 0 || r >= ROWS) return false;
+      // Túnel lateral
+      if (c < 0 || c >= COLS) return r === 9;
+      const tile = gameState.map[r][c];
+      return tile !== 1;
+    }
+
+    function resetPositionsAfterHit() {
+      gameState.actors.forEach((actor, idx) => {
+        const spawn = ROLE_CONFIG[idx].spawn;
+        actor.x = spawn.x;
+        actor.y = spawn.y;
+        actor.dir = { x: 0, y: 0 };
+        actor.nextDir = { x: 0, y: 0 };
+        actor.eatenTimer = 0;
+      });
+      gameState.powerTimer = 0;
+      gameState.countdown = 2.0;
+      gameState.status = 'countdown';
+    }
+
+    function chooseBotDirection(bot, pacman) {
+      const cx = Math.round(bot.x);
+      const cy = Math.round(bot.y);
+      const dirs = [
+        { x: 0, y: -1 },
+        { x: 0, y: 1 },
+        { x: -1, y: 0 },
+        { x: 1, y: 0 }
+      ];
+
+      // Filtrar direcciones válidas y evitar dar media vuelta inmediata si hay opciones
+      let valid = dirs.filter(d => isWalkable(cx + d.x, cy + d.y, true));
+      const nonReverse = valid.filter(d => !(d.x === -bot.dir.x && d.y === -bot.dir.y));
+      if (nonReverse.length > 0) valid = nonReverse;
+      if (valid.length === 0) return { x: 0, y: 0 };
+
+      // Objetivo: huir si Pac-Man tiene poder, perseguir si no
+      const frightened = gameState.powerTimer > 0;
+      let bestDir = valid[0];
+      let bestScore = frightened ? -Infinity : Infinity;
+
+      // Personalidad ligera por fantasma
+      let targetX = pacman.x;
+      let targetY = pacman.y;
+      if (!frightened) {
+        if (bot.role === 'ghost_pink') {
+          targetX += pacman.dir.x * 3;
+          targetY += pacman.dir.y * 3;
+        } else if (bot.role === 'ghost_cyan') {
+          targetX -= pacman.dir.y * 2;
+          targetY += pacman.dir.x * 2;
+        }
+      }
+
+      valid.forEach(d => {
+        const nx = cx + d.x;
+        const ny = cy + d.y;
+        const dist = Math.hypot(nx - targetX, ny - targetY) + (Math.random() * 0.8);
+        if (frightened) {
+          if (dist > bestScore) { bestScore = dist; bestDir = d; }
+        } else {
+          if (dist < bestScore) { bestScore = dist; bestDir = d; }
+        }
+      });
+
+      return bestDir;
+    }
+
+    function stepSimulation(dt) {
+      // Cuenta regresiva inicial
+      if (gameState.status === 'countdown') {
+        gameState.countdown -= dt;
+        if (gameState.countdown <= 0) {
+          gameState.countdown = 0;
+          gameState.status = 'playing';
+        }
+        return;
+      }
+
+      if (gameState.status !== 'playing') return;
+
+      // Temporizador de píldora de poder
+      if (gameState.powerTimer > 0) {
+        gameState.powerTimer = Math.max(0, gameState.powerTimer - dt);
+      }
+
+      const pacman = gameState.actors[0];
+
+      // Aplicar input local del host/solo a su propio actor
+      const localActor = gameState.actors.find(a => a.ownerId === myPeerId);
+      if (localActor && (desiredDir.x !== 0 || desiredDir.y !== 0)) {
+        localActor.nextDir = { ...desiredDir };
+      }
+
+      // Mover cada actor
+      gameState.actors.forEach((actor) => {
+        const isPac = actor.role === 'pacman';
+
+        // Si es fantasma comido esperando respawnear
+        if (!isPac && actor.eatenTimer > 0) {
+          actor.eatenTimer -= dt;
+          if (actor.eatenTimer <= 0) {
+            actor.eatenTimer = 0;
+            actor.x = 9;
+            actor.y = 8;
+          }
+          return;
+        }
+
+        // Velocidad (celdas por segundo)
+        let speed = isPac ? 5.6 : 4.8;
+        if (isPac && gameState.powerTimer > 0) speed = 6.4;
+        if (!isPac && gameState.powerTimer > 0) speed = 3.5;
+
+        const cx = Math.round(actor.x);
+        const cy = Math.round(actor.y);
+        const distToCenter = Math.hypot(actor.x - cx, actor.y - cy);
+
+        // Decisión en el centro de celda
+        if (distToCenter < 0.14) {
+          if (actor.isBot) {
+            actor.nextDir = chooseBotDirection(actor, pacman);
+          }
+
+          // Intentar girar hacia nextDir
+          if (actor.nextDir.x !== 0 || actor.nextDir.y !== 0) {
+            if (isWalkable(cx + actor.nextDir.x, cy + actor.nextDir.y, !isPac)) {
+              if (actor.dir.x !== actor.nextDir.x || actor.dir.y !== actor.nextDir.y) {
+                actor.x = cx;
+                actor.y = cy;
+              }
+              actor.dir = { ...actor.nextDir };
+            }
+          }
+
+          // Detenerse si hay muro enfrente
+          if (!isWalkable(cx + actor.dir.x, cy + actor.dir.y, !isPac)) {
+            actor.x = cx;
+            actor.y = cy;
+            actor.dir = { x: 0, y: 0 };
+          }
+        }
+
+        // Avanzar
+        actor.x += actor.dir.x * speed * dt;
+        actor.y += actor.dir.y * speed * dt;
+
+        // Túnel horizontal
+        if (actor.x < -0.5) actor.x = COLS - 0.5;
+        if (actor.x > COLS - 0.5) actor.x = -0.5;
+      });
+
+      // Pac-Man come bolitas y píldoras
+      const px = Math.round(pacman.x);
+      const py = Math.round(pacman.y);
+      if (px >= 0 && px < COLS && py >= 0 && py < ROWS) {
+        const cell = gameState.map[py][px];
+        if (cell === 0) {
+          gameState.map[py][px] = 3;
+          gameState.pelletsRemaining--;
+          pacman.score += 10;
+          sfxWaka();
+        } else if (cell === 2) {
+          gameState.map[py][px] = 3;
+          gameState.pelletsRemaining--;
+          pacman.score += 50;
+          gameState.powerTimer = 7.0;
+          sfxPowerPellet();
+        }
+
+        // Victoria de Pac-Man si come todas las bolitas
+        if (gameState.pelletsRemaining <= 0) {
+          gameState.status = 'gameover';
+          gameState.winner = '🟡 ¡PAC-MAN GANA!';
+          gameState.winnerSub = `${pacman.name} limpió todo el laberinto`;
+          sfxWin();
+          showGameOverOverlay();
+          return;
+        }
+      }
+
+      // Colisiones Pac-Man vs Fantasmas
+      for (let i = 1; i < gameState.actors.length; i++) {
+        const ghost = gameState.actors[i];
+        if (ghost.eatenTimer > 0) continue;
+
+        const dist = Math.hypot(pacman.x - ghost.x, pacman.y - ghost.y);
+        if (dist < 0.62) {
+          if (gameState.powerTimer > 0) {
+            // Pac-Man devora al fantasma
+            ghost.eatenTimer = 4.5;
+            ghost.x = 9;
+            ghost.y = 9;
+            pacman.score += 200;
+            sfxEatGhost();
+          } else {
+            // Fantasma atrapa a Pac-Man
+            ghost.score += 300;
+            gameState.lives--;
+            sfxDie();
+
+            if (gameState.lives <= 0) {
+              gameState.status = 'gameover';
+              gameState.winner = '👻 ¡GANAN LOS FANTASMAS!';
+              gameState.winnerSub = `${ghost.name} atrapó a ${pacman.name}`;
+              showGameOverOverlay();
+            } else {
+              resetPositionsAfterHit();
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. BUCLE PRINCIPAL Y RENDERIZADO CANVAS 2D NEÓN
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let tileSize = 20;
+
+    function resizeCanvas() {
+      const container = document.getElementById('canvasContainer');
+      if (!container) return;
+      const availW = container.clientWidth - 8;
+      const availH = container.clientHeight - 8;
+      tileSize = Math.max(12, Math.floor(Math.min(availW / COLS, availH / ROWS)));
+      canvas.width = tileSize * COLS;
+      canvas.height = tileSize * ROWS;
+    }
+
+    window.addEventListener('resize', () => {
+      if (mode === 'playing') resizeCanvas();
+    });
+
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastTickTime) / 1000);
+      lastTickTime = now;
+
+      // Solo y Host ejecutan la física autoritativa
+      if (networkRole === 'solo' || networkRole === 'host') {
+        stepSimulation(dt);
+        updateHUD();
+
+        // Sincronizar con clientes ~25 veces por segundo
+        if (networkRole === 'host') {
+          networkSyncCounter++;
+          if (networkSyncCounter % 2 === 0) {
+            broadcastToClients({ type: 'state_sync', state: gameState });
+          }
+        }
+      }
+
+      renderArena(now);
+      animFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function updateHUD() {
+      const myActor = gameState.actors.find(a => a.ownerId === myPeerId) || gameState.actors[0];
+      const badge = document.getElementById('hudRoleBadge');
+      if (myActor.role === 'pacman') {
+        badge.textContent = '🟡 PAC-MAN';
+        badge.className = 'px-2 py-0.5 rounded-lg font-black text-[11px] bg-yellow-400 text-slate-950';
+      } else {
+        badge.textContent = '👻 FANTASMA';
+        badge.className = 'px-2 py-0.5 rounded-lg font-black text-[11px] bg-rose-500 text-white';
+      }
+
+      document.getElementById('hudLives').textContent = '❤️'.repeat(Math.max(0, gameState.lives)) || '💀';
+      document.getElementById('hudPelletsLeft').textContent = gameState.pelletsRemaining;
+
+      const pBanner = document.getElementById('powerTimerBanner');
+      if (gameState.powerTimer > 0) {
+        pBanner.classList.remove('hidden');
+        document.getElementById('powerSeconds').textContent = Math.ceil(gameState.powerTimer);
+      } else {
+        pBanner.classList.add('hidden');
+      }
+
+      // Overlay de cuenta regresiva
+      const revealOverlay = document.getElementById('roleRevealOverlay');
+      if (gameState.status === 'countdown') {
+        revealOverlay.classList.remove('hidden');
+        document.getElementById('revealCountdown').textContent = Math.max(1, Math.ceil(gameState.countdown));
+      } else {
+        revealOverlay.classList.add('hidden');
+      }
+    }
+
+    function renderArena(now) {
+      ctx.fillStyle = '#060913';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (!gameState.map || gameState.map.length === 0) return;
+
+      const pulse = 0.75 + 0.25 * Math.sin(now / 150);
+
+      // Dibujar paredes y bolitas
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const val = gameState.map[r][c];
+          const x = c * tileSize;
+          const y = r * tileSize;
+
+          if (val === 1) {
+            ctx.fillStyle = '#1d4ed8';
+            ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 2);
+            ctx.strokeStyle = '#60a5fa';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+          } else if (val === 0) {
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(x + tileSize / 2, y + tileSize / 2, Math.max(2, tileSize * 0.12), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (val === 2) {
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(x + tileSize / 2, y + tileSize / 2, Math.max(4, tileSize * 0.28 * pulse), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Dibujar actores (Pac-Man y Fantasmas)
+      gameState.actors.forEach((actor) => {
+        if (actor.eatenTimer > 0) return;
+
+        const cx = (actor.x + 0.5) * tileSize;
+        const cy = (actor.y + 0.5) * tileSize;
+        const radius = tileSize * 0.42;
+
+        if (actor.role === 'pacman') {
+          // Boca animada según dirección
+          let angle = 0;
+          if (actor.dir.x === 1) angle = 0;
+          else if (actor.dir.x === -1) angle = Math.PI;
+          else if (actor.dir.y === -1) angle = -Math.PI / 2;
+          else if (actor.dir.y === 1) angle = Math.PI / 2;
+
+          const mouth = 0.28 * Math.abs(Math.sin(now / 95));
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, radius, angle + mouth, angle + Math.PI * 2 - mouth);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          // Cuerpo de Fantasma
+          const isVulnerable = gameState.powerTimer > 0;
+          const blinking = isVulnerable && gameState.powerTimer < 2.2 && Math.floor(now / 150) % 2 === 0;
+          ctx.fillStyle = isVulnerable ? (blinking ? '#ffffff' : '#2563eb') : actor.color;
+
+          ctx.beginPath();
+          ctx.arc(cx, cy - radius * 0.1, radius, Math.PI, 0, false);
+          ctx.lineTo(cx + radius, cy + radius * 0.85);
+          ctx.lineTo(cx + radius * 0.35, cy + radius * 0.55);
+          ctx.lineTo(cx, cy + radius * 0.85);
+          ctx.lineTo(cx - radius * 0.35, cy + radius * 0.55);
+          ctx.lineTo(cx - radius, cy + radius * 0.85);
+          ctx.closePath();
+          ctx.fill();
+
+          // Ojos
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx - radius * 0.32, cy - radius * 0.15, radius * 0.24, 0, Math.PI * 2);
+          ctx.arc(cx + radius * 0.32, cy - radius * 0.15, radius * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isVulnerable ? '#ef4444' : '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx - radius * 0.32 + actor.dir.x * 2, cy - radius * 0.15 + actor.dir.y * 2, radius * 0.12, 0, Math.PI * 2);
+          ctx.arc(cx + radius * 0.32 + actor.dir.x * 2, cy - radius * 0.15 + actor.dir.y * 2, radius * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Etiqueta flotante con el nombre del jugador
+        if (!actor.isBot) {
+          ctx.font = `bold ${Math.max(9, Math.floor(tileSize * 0.42))}px Fredoka, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = actor.ownerId === myPeerId ? '#fde047' : '#ffffff';
+          ctx.fillText(actor.name, cx, cy - radius - 4);
+        }
+      });
+    }
+
+    function showGameOverOverlay() {
+      const overlay = document.getElementById('gameOverOverlay');
+      overlay.classList.remove('hidden');
+
+      const pacWon = gameState.winner.includes('PAC-MAN');
+      document.getElementById('winnerEmoji').textContent = pacWon ? '🟡🏆' : '👻🏆';
+      document.getElementById('winnerTitle').textContent = gameState.winner;
+      document.getElementById('winnerSubtitle').textContent = gameState.winnerSub;
+
+      // Tabla de puntuaciones ordenada
+      const sorted = [...gameState.actors].sort((a, b) => b.score - a.score);
+      document.getElementById('scoreboardList').innerHTML = sorted.map((a, idx) => `
+        <div class="flex items-center justify-between px-2 py-1 rounded-lg ${idx === 0 ? 'bg-yellow-400/20 border border-yellow-400/50' : 'bg-slate-800/70'}">
+          <span class="font-bold truncate">${a.role === 'pacman' ? '🟡' : '👻'} ${a.name}</span>
+          <span class="font-black text-yellow-300">${a.score} pts</span>
+        </div>
+      `).join('');
+
+      const btn = document.getElementById('playAgainBtn');
+      if (networkRole === 'client') {
+        btn.textContent = '⏳ Esperando Anfitrión';
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
+      } else {
+        btn.textContent = networkRole === 'host' ? '🎲 Sortear y Jugar' : '🔄 Jugar de Nuevo';
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    function handlePlayAgain() {
+      if (networkRole === 'solo') {
+        initMatch(true);
+      } else if (networkRole === 'host') {
+        initMatch(false);
+      }
+    }
+
+    // =========================================================================
+    // 9. CONTROLES MÓVILES TÁCTILES (SWIPE + D-PAD) Y TECLADO
+    // =========================================================================
+    function setLocalInput(dx, dy, e) {
+      if (e) e.preventDefault();
+      initAudio();
+      desiredDir = { x: dx, y: dy };
+
+      if (networkRole === 'client' && hostConn && hostConn.open) {
+        hostConn.send({ type: 'input', dir: desiredDir });
+      }
+    }
+
+    function toggleDpad() {
+      showDpad = !showDpad;
+      const el = document.getElementById('dpadContainer');
+      if (showDpad) el.classList.remove('hidden');
+      else el.classList.add('hidden');
+      if (mode === 'playing') resizeCanvas();
+    }
+
+    // Gestos táctiles (Swipe) en el canvas
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 0) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 0) return;
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 18 || Math.abs(dy) > 18) {
+        if (Math.abs(dx) > Math.abs(dy)) {
+          setLocalInput(dx > 0 ? 1 : -1, 0);
+        } else {
+          setLocalInput(0, dy > 0 ? 1 : -1);
+        }
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    // Teclado PC (Flechas / WASD)
+    window.addEventListener('keydown', (e) => {
+      if (mode !== 'playing') return;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') setLocalInput(0, -1, e);
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setLocalInput(0, 1, e);
+      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') setLocalInput(-1, 0, e);
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') setLocalInput(1, 0, e);
+    });
+
+    // Autocompletar código de sala si viene por parámetro ?room=XXXX
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam && roomParam.length === 4) {
+        document.getElementById('roomCodeInput').value = roomParam.toUpperCase();
+      }
+    });
+  </script>
+</body>
+</html>
